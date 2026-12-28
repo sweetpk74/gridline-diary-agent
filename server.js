@@ -87,12 +87,14 @@ const server=http.createServer((req,res)=>{
      payload=body;contentType=ct||'audio/webm';
     }
     const base=await deepgramBase();
+    const t0=Date.now();
+    // smart_format kept: it turns spoken numbers into digits (42, 80 bags), which the report extractor needs
     const r=await fetch(base+'/v1/listen?model=nova-3&smart_format=true',{method:'POST',headers:{'Content-Type':contentType},body:payload});
     const d=await r.json().catch(()=>({}));
     if(!r.ok)return json(502,{error:'Transcription failed. Type or paste the note instead.'});
     const transcript=d?.results?.channels?.[0]?.alternatives?.[0]?.transcript||'';
     if(!transcript)return json(502,{error:'Your voice was not clear. Tap Speak note and speak again, or type your note instead.'});
-    json(200,{transcript,provider:'deepgram',via:'sprites-connector'});
+    json(200,{transcript,provider:'deepgram',via:'sprites-connector',ms:Date.now()-t0,bytes:body.length});
    }catch(e){json(502,{error:'Transcription is unavailable right now. Type or paste the note instead.'})}
   });
   return;
