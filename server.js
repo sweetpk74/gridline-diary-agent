@@ -64,7 +64,7 @@ const server=http.createServer((req,res)=>{
   let b='';req.on('data',c=>{b+=c;if(b.length>20000)req.destroy()});req.on('end',()=>{
    try{const {note,save:doSave}=JSON.parse(b);if(!note||note.length<10)return json(400,{error:'Please add a fuller site note.'});
    const all=load();const prev=all[all.length-1];const report=build(note,prev);
-   let saved=null;if(doSave){saved={id:'r'+Date.now(),date:new Date().toISOString().slice(0,10),note,report};all.push(saved);save(all)}
+   let saved=null;if(doSave){const today=new Date().toISOString().slice(0,10);saved=all.find(x=>x.date===today&&x.note===note)||null;if(!saved){saved={id:'r'+Date.now(),date:today,note,report};all.push(saved);save(all)}}
    json(200,{report,saved,previousDate:prev?prev.date:null})}catch(e){json(400,{error:'Invalid request.'})}});
   return;
  }
