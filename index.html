@@ -15,7 +15,7 @@ table{width:100%;border-collapse:collapse}td,th{border-bottom:1px solid #dde6ee;
 </style></head><body><div class="wrap">
 <header><div class="tag">For site engineers · No signup</div><h1>Gridline<br>Diary <span>Agent</span></h1>
 <p class="sub"><strong>Speak your site day. Get your daily report.</strong><br>Turn a rough voice or text note into a professional daily site report — with yesterday remembered, quantities carried forward, and missing details asked, never invented.</p>
-<span class="badge">Demo works without signup</span> <span class="badge">Text-first · Browser voice</span> <span class="badge">Deepgram connector: grant pending</span></header>
+<span class="badge">Demo works without signup</span> <span class="badge">Voice via Deepgram connector</span> <span class="badge">Deepgram connector: connected</span></header>
 
 <section class="card no-print"><h2>1. Tell the agent about today</h2>
 <textarea id="note" placeholder="Example: Sunny and dry. 18 workers on site including 6 masons. Poured the second floor slab, 42 cubic metres. Received 80 bags of cement, challan number CH-1057. Cement delivery was 2 hours late. Tomorrow we start block work on the east wall."></textarea>
@@ -28,12 +28,31 @@ table{width:100%;border-collapse:collapse}td,th{border-bottom:1px solid #dde6ee;
 <div class="no-print"><button class="primary" onclick="copyReport()">Copy report</button><button class="dark" onclick="window.print()">Print / PDF</button></div></section>
 
 <section class="card"><h2>History on this Sprite</h2><p class="muted">Yesterday is remembered, so labour changes and repeat delays can be flagged.</p><div id="history">Loading…</div></section>
-<p class="muted">Built during Fly.io Hack-mas. Voice transcription through the Deepgram Sprites connector is the next grant step; until then, typed notes and browser voice input keep the demo working.</p>
+<p class="muted">Built during Fly.io Hack-mas. Voice transcription runs through the Deepgram Sprites connector, so the API key never lives on this Sprite. Typed notes always work too.</p>
 </div><script>
 const $=id=>document.getElementById(id);let lastText='';
 const SAMPLE='Sunny and dry all day. 18 workers on site including 6 masons and 4 carpenters. Poured the second floor slab, 42 cubic metres of concrete. Received 80 bags of cement, challan number CH-1057. Cement delivery was 2 hours late and finishing was delayed. Safety inspection completed, no injury. Tomorrow we start block work on the east wall, 24 square metres planned.';
 function sample(){$('note').value=SAMPLE;make(false)}
-function voice(){const R=window.SpeechRecognition||window.webkitSpeechRecognition;if(!R){$('status').textContent='Browser voice is not available here. Type or paste the note — text always works.';return}
+let recorder=null,recChunks=[],recTimer=null;
+async function voice(){
+ if(recorder&&recorder.state==='recording'){recorder.stop();return}
+ if(!navigator.mediaDevices||!window.MediaRecorder){browserVoice();return}
+ try{
+  const stream=await navigator.mediaDevices.getUserMedia({audio:true});
+  recChunks=[];recorder=new MediaRecorder(stream);
+  recorder.ondataavailable=e=>{if(e.data.size)recChunks.push(e.data)};
+  recorder.onstop=async()=>{clearTimeout(recTimer);stream.getTracks().forEach(t=>t.stop());
+   $('status').textContent='Transcribing with Deepgram…';
+   try{const blob=new Blob(recChunks,{type:recorder.mimeType||'audio/webm'});
+    const res=await fetch('/api/transcribe',{method:'POST',headers:{'Content-Type':blob.type},body:blob});
+    const d=await res.json();if(!res.ok)throw new Error(d.error||'Transcription failed.');
+    $('note').value=d.transcript;$('status').textContent='Voice note transcribed by Deepgram. Now make the report.';
+   }catch(e){$('status').textContent=e.message+' Type or paste the note instead.'}};
+  recorder.start();$('status').textContent='Recording… speak your site day, then tap Speak note again to stop (max 60 seconds).';
+  recTimer=setTimeout(()=>{if(recorder&&recorder.state==='recording')recorder.stop()},60000);
+ }catch(e){browserVoice()}
+}
+function browserVoice(){const R=window.SpeechRecognition||window.webkitSpeechRecognition;if(!R){$('status').textContent='Voice is not available here. Type or paste the note — text always works.';return}
  const r=new R();r.lang='en-GB';r.interimResults=false;$('status').textContent='Listening… speak your site day.';r.onresult=e=>{$('note').value=e.results[0][0].transcript;$('status').textContent='Voice note captured. Now make the report.'};r.onerror=()=>$('status').textContent='Voice capture stopped. Type or paste the note instead.';r.start()}
 async function make(save){$('status').textContent='Building your report…';
  const res=await fetch('/api/report',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({note:$('note').value,save})});
