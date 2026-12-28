@@ -12,6 +12,21 @@ button{border:0;border-radius:999px;padding:13px 20px;font-weight:800;font-size:
 .flag{background:#fff3cd;border:1px solid #f2c94c;padding:11px 14px;border-radius:12px;margin:8px 0}.q{background:#eaf4ff;border-radius:12px;padding:11px 14px;margin:8px 0}
 table{width:100%;border-collapse:collapse}td,th{border-bottom:1px solid #dde6ee;padding:9px;text-align:left}.muted{color:#667b8c}.badge{display:inline-block;background:#12314d;color:#fff;border-radius:999px;padding:5px 10px;font-size:12px;font-weight:700}
 button:disabled{opacity:.45;cursor:wait}.recording{background:#c1121f!important;color:#fff!important;border:3px solid #780000!important;animation:pulse 1s infinite}@keyframes pulse{0%,100%{box-shadow:0 0 0 0 rgba(193,18,31,.55)}50%{box-shadow:0 0 0 12px rgba(193,18,31,0)}}.spinner{display:inline-block;width:16px;height:16px;border:3px solid #c7d6e2;border-top-color:#12314d;border-radius:50%;animation:spin .8s linear infinite;vertical-align:-3px;margin-right:8px}@keyframes spin{to{transform:rotate(360deg)}}#status{font-size:17px;font-weight:700;color:#12314d;min-height:26px}
+.voicePanel{text-align:center;padding:22px 10px 8px;background:linear-gradient(180deg,#f4f8fb,#fff);border:2px solid #d7e2ea;border-radius:18px;margin:14px 0}
+.micBtn{width:96px;height:96px;min-height:96px;border-radius:50%;margin:0 auto;padding:0;display:flex;align-items:center;justify-content:center;background:#0b2a45;color:#fff;font-size:44px;border:5px solid #ffb703;box-shadow:0 12px 30px rgba(11,42,69,.35);position:relative;-webkit-tap-highlight-color:transparent}
+.micBtn:active{transform:scale(.97)}
+.micBtn.recording{background:#c1121f;border-color:#780000}
+.micBtn.recording:after{content:'';position:absolute;inset:-14px;border-radius:50%;border:4px solid rgba(193,18,31,.55);animation:ring 1.1s ease-out infinite}
+@keyframes ring{0%{transform:scale(.82);opacity:1}100%{transform:scale(1.18);opacity:0}}
+.micLabel{font-size:22px;font-weight:900;color:#0b2a45;margin:14px 0 2px}
+.micTimer{font-size:20px;font-weight:800;color:#526b7f;min-height:28px;font-variant-numeric:tabular-nums}
+.bars{display:flex;gap:5px;justify-content:center;align-items:center;height:38px;margin:4px 0}
+.bars span{width:6px;height:8px;border-radius:99px;background:#b9cbd8;transition:height .2s}
+.voicePanel.recording .bars span{background:#c1121f;animation:bar .7s ease-in-out infinite alternate}
+.voicePanel.recording .bars span:nth-child(2){animation-delay:.1s}.voicePanel.recording .bars span:nth-child(3){animation-delay:.2s}.voicePanel.recording .bars span:nth-child(4){animation-delay:.3s}.voicePanel.recording .bars span:nth-child(5){animation-delay:.2s}.voicePanel.recording .bars span:nth-child(6){animation-delay:.1s}
+@keyframes bar{from{height:8px}to{height:34px}}
+.secondary{display:flex;flex-wrap:wrap;gap:8px}.secondary button{flex:1 1 150px}
+@media(max-width:700px){.micBtn{width:88px;height:88px;min-height:88px;font-size:40px}.secondary button{flex:1 1 100%}}
 @media print{body{background:white}.no-print{display:none}.card{box-shadow:none}}
 </style></head><body><div class="wrap">
 <header><div class="tag">For site engineers · No signup</div><h1>Gridline<br>Diary <span>Agent</span></h1>
@@ -20,7 +35,13 @@ button:disabled{opacity:.45;cursor:wait}.recording{background:#c1121f!important;
 
 <section class="card no-print"><h2>1. Tell the agent about today</h2>
 <textarea id="note" placeholder="Example: Sunny and dry. 18 workers on site including 6 masons. Poured the second floor slab, 42 cubic metres. Received 80 bags of cement, challan number CH-1057. Cement delivery was 2 hours late. Tomorrow we start block work on the east wall."></textarea>
-<div><button class="primary" id="btnSample" onclick="sample()">▶ Try the sample day</button><button class="dark" id="btnVoice" onclick="voice()">🎙 Speak note</button><button class="strong" id="btnMake" onclick="make(false)">📋 Make report</button><button class="strong2" id="btnSave" onclick="make(true)">💾 Make + save to history</button></div>
+<div class="voicePanel" id="voicePanel">
+<button class="micBtn" id="btnVoice" onclick="voice()" aria-label="Tap to speak"><span id="micIcon">🎙</span></button>
+<div class="micLabel" id="micLabel">Tap to speak</div>
+<div class="bars" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
+<div class="micTimer" id="micTimer">Speak your site day, then tap again to stop</div>
+</div>
+<div class="secondary"><button class="primary" id="btnSample" onclick="sample()">▶ Try the sample day</button><button class="strong" id="btnMake" onclick="make(false)">📋 Make report</button><button class="strong2" id="btnSave" onclick="make(true)">💾 Make + save to history</button></div>
 <p class="muted" id="status">Sample day takes about 10 seconds. The agent asks at most 3 missing questions and never invents a number.</p></section>
 
 <section class="card" id="out" hidden><h2>2. Daily Site Report</h2><p class="muted" id="meta"></p><div id="flags"></div><div class="grid" id="secs"></div>
@@ -41,10 +62,13 @@ function setButtons(){const busy=voiceState==='starting'||voiceState==='transcri
  $('btnMake').disabled=busy||voiceState==='recording';
  $('btnSave').disabled=busy||voiceState==='recording';
  $('btnVoice').disabled=busy;
- const b=$('btnVoice');
- if(voiceState==='recording'){b.classList.add('recording');b.textContent='⏹ Stop recording · '+fmtSec(Date.now()-recStart)}
- else{b.classList.remove('recording');b.textContent=voiceState==='transcribing'?'⏳ Transcribing…':'🎙 Speak note'}}
-function startTick(){clearInterval(recTick);recTick=setInterval(()=>{if(voiceState==='recording'){$('btnVoice').textContent='⏹ Stop recording · '+fmtSec(Date.now()-recStart);
+ const b=$('btnVoice'),panel=$('voicePanel');
+ panel.classList.toggle('recording',voiceState==='recording');
+ if(voiceState==='recording'){b.classList.add('recording');$('micIcon').textContent='⏹';$('micLabel').textContent='Tap to stop';b.setAttribute('aria-label','Tap to stop recording');$('micTimer').textContent='🔴 '+fmtSec(Date.now()-recStart)}
+ else if(voiceState==='transcribing'){b.classList.remove('recording');$('micIcon').innerHTML='<span class="spinner"></span>';$('micLabel').textContent='Transcribing…';b.setAttribute('aria-label','Transcribing, please wait')}
+ else if(voiceState==='starting'){b.classList.remove('recording');$('micIcon').innerHTML='<span class="spinner"></span>';$('micLabel').textContent='Starting microphone…'}
+ else{b.classList.remove('recording');$('micIcon').textContent='🎙';$('micLabel').textContent='Tap to speak';b.setAttribute('aria-label','Tap to speak');$('micTimer').textContent='Speak your site day, then tap again to stop'}}
+function startTick(){clearInterval(recTick);recTick=setInterval(()=>{if(voiceState==='recording'){$('micTimer').textContent='🔴 '+fmtSec(Date.now()-recStart);
  $('status').textContent='🔴 Recording '+fmtSec(Date.now()-recStart)+' — speak your full note, then tap Stop. It will not stop on its own.'}},250)}
 function stopTick(){clearInterval(recTick);clearTimeout(recTimer)}
 async function voice(){
@@ -61,16 +85,16 @@ async function voice(){
   recorder=new MediaRecorder(stream,{...(mime?{mimeType:mime}:{}),audioBitsPerSecond:24000});
   recorder.ondataavailable=e=>{if(e.data.size)recChunks.push(e.data)};
   recorder.onstop=async()=>{stopTick();const dur=Date.now()-recStart;stream.getTracks().forEach(t=>t.stop());recorder=null;
-   if(dur<1000){voiceState='idle';setButtons();$('status').textContent='That was too short (under 1 second). Tap Speak note and speak your full note, then tap Stop.';return}
+   if(dur<1000){voiceState='idle';setButtons();$('status').textContent='That was too short (under 1 second). Tap the microphone and speak your full note, then tap again to stop.';return}
    voiceState='transcribing';setButtons();
    const t0=Date.now();const showWait=()=>{const s=Math.floor((Date.now()-t0)/1000);
     $('status').innerHTML='<span class="spinner"></span>Transcribing with Deepgram… '+s+'s — please wait.';
-    $('btnVoice').textContent='⏳ Transcribing… '+s+'s'};
+    $('micLabel').textContent='Transcribing… '+s+'s';$('micTimer').textContent='Deepgram is writing your note — please wait'};
    showWait();const waitTick=setInterval(showWait,250);
    try{const blob=new Blob(recChunks,{type:(recChunks[0]&&recChunks[0].type)||'audio/webm'});
     const res=await fetch('/api/transcribe',{method:'POST',headers:{'Content-Type':blob.type},body:blob});
     const d=await res.json();clearInterval(waitTick);if(!res.ok)throw new Error(d.error||'Transcription failed.');
-    if(!d.transcript||!d.transcript.trim())throw new Error('Your voice was not clear. Tap Speak note and speak again, or type your note instead.');
+    if(!d.transcript||!d.transcript.trim())throw new Error('Your voice was not clear. Tap the microphone and speak again, or type your note instead.');
     $('note').value=d.transcript;voiceState='idle';setButtons();
     $('status').textContent='Voice note transcribed by Deepgram. Building your report…';make(false);
    }catch(e){clearInterval(waitTick);voiceState='idle';setButtons();$('status').textContent=e.message}};
@@ -91,8 +115,8 @@ function browserVoice(){const R=window.SpeechRecognition||window.webkitSpeechRec
  r.onerror=e=>{if(e.error==='not-allowed'||e.error==='service-not-allowed'){browserWant=false}};
  r.onend=()=>{if(browserWant&&voiceState==='recording'&&Date.now()-recStart<60000){try{r.start()}catch(e){}return}
   browserRec=null;stopTick();const dur=Date.now()-recStart;
-  if(dur<1000){voiceState='idle';setButtons();$('status').textContent='That was too short (under 1 second). Tap Speak note and speak your full note, then tap Stop.';return}
-  if(!browserText){voiceState='idle';setButtons();$('status').textContent='Your voice was not clear. Tap Speak note and speak again, or type your note instead.';return}
+  if(dur<1000){voiceState='idle';setButtons();$('status').textContent='That was too short (under 1 second). Tap the microphone and speak your full note, then tap again to stop.';return}
+  if(!browserText){voiceState='idle';setButtons();$('status').textContent='Your voice was not clear. Tap the microphone and speak again, or type your note instead.';return}
   $('note').value=browserText;voiceState='idle';setButtons();$('status').textContent='Voice note captured. Building your report…';make(false)};
  recTimer=setTimeout(()=>{if(voiceState==='recording')stopVoice()},60000);
  try{r.start()}catch(e){browserRec=null;voiceState='idle';stopTick();setButtons();$('status').textContent='Voice could not start. Type or paste the note — text always works.'}}
