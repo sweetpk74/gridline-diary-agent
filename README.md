@@ -20,10 +20,13 @@ and tomorrow's plan.
 - One Node.js service (no dependencies) on one Sprite, port 8080.
 - Reports persist as JSON on the Sprite filesystem.
 - Deterministic structuring on-Sprite: no LLM, no hallucinated quantities, $0.
-- Voice: browser speech input today; Deepgram Sprites connector is the planned
-  load-bearing voice path (key held by the connector gateway, never on the Sprite).
-  Connector grant is a dashboard step by the account owner; the app stays text-first
-  and fully usable before that grant.
+- Voice: recorded in the browser (max 60s) and transcribed through the
+  **Deepgram Sprites connector** (`POST /v1/listen`, model nova-3). The gateway
+  holds the API key — it never enters the Sprite or this repo. The server discovers
+  the connector at `http://sprite.internal/v1/gateway/list?provider=deepgram` and
+  calls it with no Authorization header. Verified live 28 Dec 2026: connector
+  granted to this Sprite, sample transcription returned HTTP 200.
+- Text always works as a fallback if voice or transcription is unavailable.
 
 ## Run
 ```bash
