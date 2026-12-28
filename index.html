@@ -53,20 +53,27 @@ async function voice(){
  if(!navigator.mediaDevices||!window.MediaRecorder){browserVoice();return}
  voiceState='starting';setButtons();$('status').textContent='Starting microphone… please wait.';
  try{
-  const stream=await navigator.mediaDevices.getUserMedia({audio:true});
-  recChunks=[];recorder=new MediaRecorder(stream);
+  fetch('/api/health').catch(()=>{}); // wake the Sprite while recording, so transcription starts warm
+  const stream=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,sampleRate:16000,echoCancellation:true,noiseSuppression:true}});
+  recChunks=[];
+  const mime=['audio/webm;codecs=opus','audio/webm','audio/ogg;codecs=opus','audio/mp4'].find(m=>{try{return MediaRecorder.isTypeSupported(m)}catch(e){return false}});
+  // 24 kbps mono Opus: clear speech, ~5x smaller upload than browser default — faster on slow mobile data
+  recorder=new MediaRecorder(stream,{...(mime?{mimeType:mime}:{}),audioBitsPerSecond:24000});
   recorder.ondataavailable=e=>{if(e.data.size)recChunks.push(e.data)};
   recorder.onstop=async()=>{stopTick();const dur=Date.now()-recStart;stream.getTracks().forEach(t=>t.stop());recorder=null;
    if(dur<1000){voiceState='idle';setButtons();$('status').textContent='That was too short (under 1 second). Tap Speak note and speak your full note, then tap Stop.';return}
    voiceState='transcribing';setButtons();
-   $('status').innerHTML='<span class="spinner"></span>Transcribing with Deepgram… please wait.';
+   const t0=Date.now();const showWait=()=>{const s=Math.floor((Date.now()-t0)/1000);
+    $('status').innerHTML='<span class="spinner"></span>Transcribing with Deepgram… '+s+'s — please wait.';
+    $('btnVoice').textContent='⏳ Transcribing… '+s+'s'};
+   showWait();const waitTick=setInterval(showWait,250);
    try{const blob=new Blob(recChunks,{type:(recChunks[0]&&recChunks[0].type)||'audio/webm'});
     const res=await fetch('/api/transcribe',{method:'POST',headers:{'Content-Type':blob.type},body:blob});
-    const d=await res.json();if(!res.ok)throw new Error(d.error||'Transcription failed.');
+    const d=await res.json();clearInterval(waitTick);if(!res.ok)throw new Error(d.error||'Transcription failed.');
     if(!d.transcript||!d.transcript.trim())throw new Error('Your voice was not clear. Tap Speak note and speak again, or type your note instead.');
     $('note').value=d.transcript;voiceState='idle';setButtons();
     $('status').textContent='Voice note transcribed by Deepgram. Building your report…';make(false);
-   }catch(e){voiceState='idle';setButtons();$('status').textContent=e.message}};
+   }catch(e){clearInterval(waitTick);voiceState='idle';setButtons();$('status').textContent=e.message}};
   recorder.start(1000);recStart=Date.now();voiceState='recording';setButtons();startTick();
   $('status').textContent='🔴 Recording 0:00 / 1:00 — speak your full note, then tap Stop. It will not stop on its own.';
   recTimer=setTimeout(()=>{if(voiceState==='recording')stopVoice()},60000);
