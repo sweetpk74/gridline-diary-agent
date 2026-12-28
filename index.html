@@ -6,7 +6,7 @@
 h1{font-size:clamp(38px,8vw,72px);line-height:.95;margin:10px 0}h1 span{color:#ffb703}.sub{font-size:19px;color:#c7d6e2;max-width:700px;line-height:1.5}
 .card{background:rgba(255,255,255,.97);color:#122334;border-radius:20px;padding:20px;margin:18px 0;box-shadow:0 18px 50px rgba(0,0,0,.35)}
 textarea{width:100%;min-height:150px;border:2px solid #d7e2ea;border-radius:14px;padding:14px;font-size:17px;line-height:1.5}
-button{border:0;border-radius:999px;padding:13px 20px;font-weight:800;font-size:16px;cursor:pointer;margin:6px 6px 6px 0}.primary{background:#ffb703;color:#17202a}.dark{background:#12314d;color:white}.ghost{background:#e8eff5;color:#12314d}
+button{border:0;border-radius:999px;padding:13px 20px;font-weight:800;font-size:16px;cursor:pointer;margin:6px 6px 6px 0;min-height:52px}.primary{background:#ffb703;color:#17202a}.dark{background:#12314d;color:white}.ghost{background:#e8eff5;color:#12314d}.strong{background:#0b2a45;color:#ffffff;border:3px solid #ffb703;padding:16px 24px;font-size:18px;min-height:60px;box-shadow:0 6px 18px rgba(11,42,69,.35)}.strong2{background:#14532d;color:#ffffff;border:3px solid #0b2a45;padding:16px 24px;font-size:18px;min-height:60px;box-shadow:0 6px 18px rgba(20,83,45,.35)}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}@media(max-width:700px){.grid{grid-template-columns:1fr}}
 .sec{border-left:5px solid #ffb703;background:#f4f8fb;border-radius:10px;padding:12px 14px}.sec h3{margin:0 0 6px;font-size:13px;letter-spacing:.1em;text-transform:uppercase;color:#526b7f}.sec p{margin:0;line-height:1.55}
 .flag{background:#fff3cd;border:1px solid #f2c94c;padding:11px 14px;border-radius:12px;margin:8px 0}.q{background:#eaf4ff;border-radius:12px;padding:11px 14px;margin:8px 0}
@@ -19,7 +19,7 @@ table{width:100%;border-collapse:collapse}td,th{border-bottom:1px solid #dde6ee;
 
 <section class="card no-print"><h2>1. Tell the agent about today</h2>
 <textarea id="note" placeholder="Example: Sunny and dry. 18 workers on site including 6 masons. Poured the second floor slab, 42 cubic metres. Received 80 bags of cement, challan number CH-1057. Cement delivery was 2 hours late. Tomorrow we start block work on the east wall."></textarea>
-<div><button class="primary" onclick="sample()">▶ Try the sample day</button><button class="dark" onclick="voice()">🎙 Speak note</button><button class="ghost" onclick="make(false)">Make report</button><button class="ghost" onclick="make(true)">Make + save to history</button></div>
+<div><button class="primary" onclick="sample()">▶ Try the sample day</button><button class="dark" onclick="voice()">🎙 Speak note</button><button class="strong" onclick="make(false)">📋 Make report</button><button class="strong2" onclick="make(true)">💾 Make + save to history</button></div>
 <p class="muted" id="status">Sample day takes about 10 seconds. The agent asks at most 3 missing questions and never invents a number.</p></section>
 
 <section class="card" id="out" hidden><h2>2. Daily Site Report</h2><p class="muted" id="meta"></p><div id="flags"></div><div class="grid" id="secs"></div>
@@ -46,14 +46,14 @@ async function voice(){
    try{const blob=new Blob(recChunks,{type:recorder.mimeType||'audio/webm'});
     const res=await fetch('/api/transcribe',{method:'POST',headers:{'Content-Type':blob.type},body:blob});
     const d=await res.json();if(!res.ok)throw new Error(d.error||'Transcription failed.');
-    $('note').value=d.transcript;$('status').textContent='Voice note transcribed by Deepgram. Now make the report.';
-   }catch(e){$('status').textContent=e.message+' Type or paste the note instead.'}};
+    $('note').value=d.transcript;$('status').textContent='Voice note transcribed by Deepgram. Building your report…';make(false);
+   }catch(e){$('status').textContent=e.message}};
   recorder.start();$('status').textContent='Recording… speak your site day, then tap Speak note again to stop (max 60 seconds).';
   recTimer=setTimeout(()=>{if(recorder&&recorder.state==='recording')recorder.stop()},60000);
  }catch(e){browserVoice()}
 }
 function browserVoice(){const R=window.SpeechRecognition||window.webkitSpeechRecognition;if(!R){$('status').textContent='Voice is not available here. Type or paste the note — text always works.';return}
- const r=new R();r.lang='en-GB';r.interimResults=false;$('status').textContent='Listening… speak your site day.';r.onresult=e=>{$('note').value=e.results[0][0].transcript;$('status').textContent='Voice note captured. Now make the report.'};r.onerror=()=>$('status').textContent='Voice capture stopped. Type or paste the note instead.';r.start()}
+ const r=new R();r.lang='en-GB';r.interimResults=false;$('status').textContent='Listening… speak your site day.';r.onresult=e=>{$('note').value=e.results[0][0].transcript;$('status').textContent='Voice note captured. Building your report…';make(false)};r.onerror=()=>$('status').textContent='Your voice was not clear. Tap Speak note and speak again, or type your note instead.';r.start()}
 async function make(save){$('status').textContent='Building your report…';
  const res=await fetch('/api/report',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({note:$('note').value,save})});
  const d=await res.json();if(!res.ok){$('status').textContent=d.error||'Something went wrong.';return}render(d);loadHistory();
