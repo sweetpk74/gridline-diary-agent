@@ -1,0 +1,55 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Gridline Diary Agent — Speak your site day. Get your daily report.</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:Inter,system-ui,Arial,sans-serif;background:#0d1b2a;color:#eef4f8;background-image:linear-gradient(rgba(120,180,220,.09) 1px,transparent 1px),linear-gradient(90deg,rgba(120,180,220,.09) 1px,transparent 1px);background-size:28px 28px}
+.wrap{max-width:980px;margin:auto;padding:22px 16px 60px}header{padding:28px 0 10px}.tag{color:#ffb703;font-weight:800;letter-spacing:.14em;text-transform:uppercase;font-size:12px}
+h1{font-size:clamp(38px,8vw,72px);line-height:.95;margin:10px 0}h1 span{color:#ffb703}.sub{font-size:19px;color:#c7d6e2;max-width:700px;line-height:1.5}
+.card{background:rgba(255,255,255,.97);color:#122334;border-radius:20px;padding:20px;margin:18px 0;box-shadow:0 18px 50px rgba(0,0,0,.35)}
+textarea{width:100%;min-height:150px;border:2px solid #d7e2ea;border-radius:14px;padding:14px;font-size:17px;line-height:1.5}
+button{border:0;border-radius:999px;padding:13px 20px;font-weight:800;font-size:16px;cursor:pointer;margin:6px 6px 6px 0}.primary{background:#ffb703;color:#17202a}.dark{background:#12314d;color:white}.ghost{background:#e8eff5;color:#12314d}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}@media(max-width:700px){.grid{grid-template-columns:1fr}}
+.sec{border-left:5px solid #ffb703;background:#f4f8fb;border-radius:10px;padding:12px 14px}.sec h3{margin:0 0 6px;font-size:13px;letter-spacing:.1em;text-transform:uppercase;color:#526b7f}.sec p{margin:0;line-height:1.55}
+.flag{background:#fff3cd;border:1px solid #f2c94c;padding:11px 14px;border-radius:12px;margin:8px 0}.q{background:#eaf4ff;border-radius:12px;padding:11px 14px;margin:8px 0}
+table{width:100%;border-collapse:collapse}td,th{border-bottom:1px solid #dde6ee;padding:9px;text-align:left}.muted{color:#667b8c}.badge{display:inline-block;background:#12314d;color:#fff;border-radius:999px;padding:5px 10px;font-size:12px;font-weight:700}
+@media print{body{background:white}.no-print{display:none}.card{box-shadow:none}}
+</style></head><body><div class="wrap">
+<header><div class="tag">For site engineers · No signup</div><h1>Gridline<br>Diary <span>Agent</span></h1>
+<p class="sub"><strong>Speak your site day. Get your daily report.</strong><br>Turn a rough voice or text note into a professional daily site report — with yesterday remembered, quantities carried forward, and missing details asked, never invented.</p>
+<span class="badge">Demo works without signup</span> <span class="badge">Text-first · Browser voice</span> <span class="badge">Deepgram connector: grant pending</span></header>
+
+<section class="card no-print"><h2>1. Tell the agent about today</h2>
+<textarea id="note" placeholder="Example: Sunny and dry. 18 workers on site including 6 masons. Poured the second floor slab, 42 cubic metres. Received 80 bags of cement, challan number CH-1057. Cement delivery was 2 hours late. Tomorrow we start block work on the east wall."></textarea>
+<div><button class="primary" onclick="sample()">▶ Try the sample day</button><button class="dark" onclick="voice()">🎙 Speak note</button><button class="ghost" onclick="make(false)">Make report</button><button class="ghost" onclick="make(true)">Make + save to history</button></div>
+<p class="muted" id="status">Sample day takes about 10 seconds. The agent asks at most 3 missing questions and never invents a number.</p></section>
+
+<section class="card" id="out" hidden><h2>2. Daily Site Report</h2><p class="muted" id="meta"></p><div id="flags"></div><div class="grid" id="secs"></div>
+<h3>Questions before you sign off <span class="muted">(maximum 3)</span></h3><div id="qs"></div>
+<h3>Draft payment-claim summary</h3><p class="muted">Draft only — quantities are copied from your note. Verify measurement before any claim.</p><div id="claim"></div>
+<div class="no-print"><button class="primary" onclick="copyReport()">Copy report</button><button class="dark" onclick="window.print()">Print / PDF</button></div></section>
+
+<section class="card"><h2>History on this Sprite</h2><p class="muted">Yesterday is remembered, so labour changes and repeat delays can be flagged.</p><div id="history">Loading…</div></section>
+<p class="muted">Built during Fly.io Hack-mas. Voice transcription through the Deepgram Sprites connector is the next grant step; until then, typed notes and browser voice input keep the demo working.</p>
+</div><script>
+const $=id=>document.getElementById(id);let lastText='';
+const SAMPLE='Sunny and dry all day. 18 workers on site including 6 masons and 4 carpenters. Poured the second floor slab, 42 cubic metres of concrete. Received 80 bags of cement, challan number CH-1057. Cement delivery was 2 hours late and finishing was delayed. Safety inspection completed, no injury. Tomorrow we start block work on the east wall, 24 square metres planned.';
+function sample(){$('note').value=SAMPLE;make(false)}
+function voice(){const R=window.SpeechRecognition||window.webkitSpeechRecognition;if(!R){$('status').textContent='Browser voice is not available here. Type or paste the note — text always works.';return}
+ const r=new R();r.lang='en-GB';r.interimResults=false;$('status').textContent='Listening… speak your site day.';r.onresult=e=>{$('note').value=e.results[0][0].transcript;$('status').textContent='Voice note captured. Now make the report.'};r.onerror=()=>$('status').textContent='Voice capture stopped. Type or paste the note instead.';r.start()}
+async function make(save){$('status').textContent='Building your report…';
+ const res=await fetch('/api/report',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({note:$('note').value,save})});
+ const d=await res.json();if(!res.ok){$('status').textContent=d.error||'Something went wrong.';return}render(d);loadHistory();
+ $('status').textContent=save?'Report saved to history on this Sprite.':'Report ready. Save it to history when it looks right.'}
+function sec(t,v){return `<div class="sec"><h3>${t}</h3><p>${v||'<span class="muted">Not stated in note</span>'}</p></div>`}
+function render(d){const r=d.report;$('out').hidden=false;$('meta').textContent='Compared with previous saved day: '+(d.previousDate||'none')+' · Numbers below come only from your note.';
+ $('flags').innerHTML=r.flags.length?r.flags.map(f=>`<div class="flag">⚠ ${f}</div>`).join(''):'<div class="flag">No change flags against yesterday.</div>';
+ const labour=r.labour==null?'':r.labour+' workers'+(r.trades.length?' ('+r.trades.join(', ')+')':'');
+ const qty=r.quantities.map(q=>q.amount+' '+q.unit).join(', ');
+ $('secs').innerHTML=sec('Weather',r.weather)+sec('Labour on site',labour)+sec('Work completed',r.work)+sec('Quantities stated',qty)+sec('Materials / challan',(r.materials||'')+(r.challan?'<br><strong>Challan:</strong> '+r.challan:''))+sec('Delay / issue',r.delay)+sec('Safety / quality',r.safety)+sec('Tomorrow plan',r.tomorrow);
+ $('qs').innerHTML=r.questions.length?r.questions.map((q,i)=>`<div class="q"><strong>${i+1}.</strong> ${q}</div>`).join(''):'<p>Nothing important missing.</p>';
+ $('claim').innerHTML=r.claim.length?'<table><tr><th>Item</th><th>Quantity</th><th>Status</th></tr>'+r.claim.map(c=>`<tr><td>${c.item}</td><td>${c.quantity} ${c.unit}</td><td>${c.status}</td></tr>`).join('')+'</table>':'<p class="muted">No measured quantity stated yet.</p>';
+ lastText=`DAILY SITE REPORT\nWeather: ${r.weather||'Not stated'}\nLabour: ${labour||'Not stated'}\nWork: ${r.work}\nQuantities: ${qty||'Not stated'}\nChallan: ${r.challan||'Not stated'}\nDelay: ${r.delay||'Not stated'}\nTomorrow: ${r.tomorrow||'Not stated'}\nFlags: ${r.flags.join(' ')||'None'}`;
+ $('out').scrollIntoView({behavior:'smooth'})}
+async function copyReport(){await navigator.clipboard.writeText(lastText);$('status').textContent='Report copied.'}
+async function loadHistory(){try{const d=await(await fetch('/api/reports')).json();$('history').innerHTML=d.reports.slice().reverse().map(x=>`<p><strong>${x.date}</strong> — ${x.note}</p>`).join('')}catch{$('history').textContent='History unavailable.'}}
+loadHistory();
+</script></body></html>
