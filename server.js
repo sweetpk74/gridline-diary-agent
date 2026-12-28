@@ -73,7 +73,7 @@ const server=http.createServer((req,res)=>{
   const chunks=[];let size=0,tooBig=false;
   req.on('data',c=>{size+=c.length;if(size>8*1024*1024){tooBig=true;req.destroy()}else chunks.push(c)});
   req.on('end',async()=>{
-   if(tooBig)return json(413,{error:'Audio is too large. Keep the voice note under 60 seconds.'});
+   if(tooBig)return json(413,{error:'Audio is too large. Keep the voice note under 2 minutes.'});
    try{
     const body=Buffer.concat(chunks);
     const ct=(req.headers['content-type']||'').split(';')[0].trim();
