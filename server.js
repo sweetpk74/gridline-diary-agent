@@ -91,7 +91,7 @@ const server=http.createServer((req,res)=>{
     const d=await r.json().catch(()=>({}));
     if(!r.ok)return json(502,{error:'Transcription failed. Type or paste the note instead.'});
     const transcript=d?.results?.channels?.[0]?.alternatives?.[0]?.transcript||'';
-    if(!transcript)return json(502,{error:'No speech was recognised. Try again or type the note.'});
+    if(!transcript)return json(502,{error:'Your voice was not clear. Tap Speak note and speak again, or type your note instead.'});
     json(200,{transcript,provider:'deepgram',via:'sprites-connector'});
    }catch(e){json(502,{error:'Transcription is unavailable right now. Type or paste the note instead.'})}
   });
