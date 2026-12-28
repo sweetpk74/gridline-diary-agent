@@ -44,10 +44,20 @@ function build(note,prev){
  const claim=f.quantities.map(q=>({item:'Measured work / material stated in note',quantity:q.amount,unit:q.unit,status:'Draft — verify before claim'}));
  return {...f,flags,claim,generatedAt:new Date().toISOString()};
 }
+let gatewayBase=null;
+async function deepgramBase(){
+ if(gatewayBase)return gatewayBase;
+ const r=await fetch('http://sprite.internal/v1/gateway/list?provider=deepgram');
+ if(!r.ok)throw new Error('connector gateway unavailable');
+ const d=await r.json();
+ const c=(d.connections||[]).find(x=>x.provider==='deepgram'&&x.gateway_base_url);
+ if(!c)throw new Error('Deepgram connector not granted to this Sprite');
+ gatewayBase=c.gateway_base_url;return gatewayBase;
+}
 const server=http.createServer((req,res)=>{
  const url=new URL(req.url,'http://x');
  const json=(c,o)=>{res.writeHead(c,{'Content-Type':'application/json'});res.end(JSON.stringify(o))};
- if(url.pathname==='/api/health')return json(200,{ok:true,app:'Gridline Diary Agent',deepgramConnector:'pending-grant',mode:'text-first'});
+ if(url.pathname==='/api/health')return json(200,{ok:true,app:'Gridline Diary Agent',deepgramConnector:'connected',mode:'voice+text'});
  if(url.pathname==='/api/reports'&&req.method==='GET'){const r=load().map(x=>({...x,report:x.report||build(x.note,null)}));return json(200,{reports:r})}
  if(url.pathname==='/api/report'&&req.method==='POST'){
   if(!rate(req.socket.remoteAddress))return json(429,{error:'Too many requests. Please wait a minute.'});
@@ -58,7 +68,35 @@ const server=http.createServer((req,res)=>{
    json(200,{report,saved,previousDate:prev?prev.date:null})}catch(e){json(400,{error:'Invalid request.'})}});
   return;
  }
- if(url.pathname==='/api/transcribe')return json(501,{error:'Deepgram connector grant pending. Text and browser voice input still work.'});
+ if(url.pathname==='/api/transcribe'&&req.method==='POST'){
+  if(!rate(req.socket.remoteAddress))return json(429,{error:'Too many requests. Please wait a minute.'});
+  const chunks=[];let size=0,tooBig=false;
+  req.on('data',c=>{size+=c.length;if(size>8*1024*1024){tooBig=true;req.destroy()}else chunks.push(c)});
+  req.on('end',async()=>{
+   if(tooBig)return json(413,{error:'Audio is too large. Keep the voice note under 60 seconds.'});
+   try{
+    const body=Buffer.concat(chunks);
+    const ct=(req.headers['content-type']||'').split(';')[0].trim();
+    let payload,contentType;
+    if(ct==='application/json'){
+     const j=JSON.parse(body.toString('utf8')||'{}');
+     if(j.url!=='https://static.deepgram.com/examples/Bueller-Life-moves-pretty-fast.wav')return json(400,{error:'Send recorded audio, or use the sample-day button.'});
+     payload=JSON.stringify({url:j.url});contentType='application/json';
+    }else{
+     if(!body.length)return json(400,{error:'No audio received.'});
+     payload=body;contentType=ct||'audio/webm';
+    }
+    const base=await deepgramBase();
+    const r=await fetch(base+'/v1/listen?model=nova-3&smart_format=true',{method:'POST',headers:{'Content-Type':contentType},body:payload});
+    const d=await r.json().catch(()=>({}));
+    if(!r.ok)return json(502,{error:'Transcription failed. Type or paste the note instead.'});
+    const transcript=d?.results?.channels?.[0]?.alternatives?.[0]?.transcript||'';
+    if(!transcript)return json(502,{error:'No speech was recognised. Try again or type the note.'});
+    json(200,{transcript,provider:'deepgram',via:'sprites-connector'});
+   }catch(e){json(502,{error:'Transcription is unavailable right now. Type or paste the note instead.'})}
+  });
+  return;
+ }
  if(url.pathname==='/'||url.pathname==='/index.html'){res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});return res.end(fs.readFileSync(path.join(__dirname,'index.html')))}
  res.writeHead(404);res.end('Not found');
 });
